@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+
+  <!-- Fit the phone screen exactly and switch off pinch-zoom.
+       viewport-fit=cover lets the game draw behind the notch on newer phones. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#101820">
+
+  <!-- The real title is filled in from content.js when the game starts. -->
+  <title>Ride</title>
+
+  <!-- IMPORT MAP
+       The game files say:  import * as THREE from 'three'
+       This map tells the browser where 'three' actually lives: one exact,
+       pinned version of Three.js on the jsDelivr CDN. Because the version
+       number is fixed, the game can never be broken by a Three.js update.
+       (This block must come before anything that loads a module.) -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"
+    }
+  }
+  </script>
+
+  <!-- Start downloading Three.js right away, in parallel with everything else. -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js">
+
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+  <div id="game">
+
+    <!-- The 3D world is drawn here. Touching it steers (when tilt is unavailable). -->
+    <canvas id="scene"></canvas>
+
+    <!-- A red glow around the edges of the screen, shown for a moment when an obstacle is hit. -->
+    <div id="hit-flash"></div>
+
+    <!-- A NOTE ON WORDS
+         Buttons, headings and labels below are empty on purpose. Every word the
+         player reads comes from content.js, and ui.js puts it in place when the
+         game starts. To change any wording, edit content.js, not this file.
+         (The only words written here are the loading messages and the debug
+         error box near the bottom. The loading messages have to appear before
+         content.js has been downloaded; the error box is a tool for you, and
+         players never see it.) -->
+
+    <!-- RIDE HUD: shown while riding. -->
+    <div id="hud" class="hidden">
+
+      <!-- A slim bar across the very top that fills up over the ride. -->
+      <div id="hud-progress"><div id="hud-progress-fill"></div></div>
+
+      <!-- Two rows that share the width of the screen. Whatever does not fit
+           shrinks or is shortened with "…", so nothing can ever overlap, even
+           on a phone only 320 pixels wide. -->
+      <div id="hud-top">
+        <div class="hud-row">
+          <div id="hud-zone"></div>
+          <div id="hud-score">
+            <span id="hud-score-label"></span>
+            <span id="hud-score-value">0</span>
+          </div>
+        </div>
+        <div class="hud-row">
+          <div id="hud-streak">
+            <span id="hud-multiplier"></span>
+            <span id="hud-streak-detail">
+              <span id="hud-streak-label"></span>
+              <span id="hud-streak-bar"><span id="hud-streak-fill"></span></span>
+            </span>
+          </div>
+          <button id="recenter-button" class="hidden" type="button"></button>
+        </div>
+      </div>
+
+      <!-- THE BALANCE SCALE: gold on the left pan, salt on the right. It is a
+           small drawing made of lines and shapes (SVG), not an image file.
+           ui.js tips the beam; the tick at the top appears when it is balanced.
+           The little bar underneath fills as the scale gets loaded: the scale
+           only earns a bonus once that bar is full. -->
+      <div id="hud-scale">
+        <svg viewBox="0 0 120 66" aria-hidden="true">
+          <line class="scale-line" x1="60" y1="20" x2="60" y2="56"/>            <!-- the post -->
+          <line class="scale-line scale-base" x1="45" y1="58" x2="75" y2="58"/>  <!-- its base -->
+          <g id="scale-beam">
+            <line class="scale-line" x1="16" y1="20" x2="104" y2="20"/>          <!-- the beam -->
+            <g id="scale-pan-gold">
+              <path class="scale-line scale-thin" d="M16 20 L5 44 M16 20 L27 44"/>      <!-- strings -->
+              <path class="scale-line" d="M3 44 Q16 54 29 44"/>                         <!-- the pan -->
+              <path class="scale-gold" d="M16 29 L23 37 L16 45 L9 37 Z"/>               <!-- a piece of gold -->
+            </g>
+            <g id="scale-pan-salt">
+              <path class="scale-line scale-thin" d="M104 20 L93 44 M104 20 L115 44"/>
+              <path class="scale-line" d="M91 44 Q104 54 117 44"/>
+              <rect class="scale-salt" x="96" y="33" width="16" height="11" rx="1.5"/>  <!-- a slab of salt -->
+            </g>
+          </g>
+          <circle class="scale-pivot" cx="60" cy="20" r="3.2"/>
+          <g id="scale-tick">
+            <circle cx="60" cy="8" r="7.5"/>
+            <path d="M56 8 L59 11.2 L64.6 4.8"/>
+          </g>
+        </svg>
+        <div id="hud-scale-bar"><div id="hud-scale-fill"></div></div>
+      </div>
+    </div>
+
+    <!-- A short message that pops up and fades: which steering is in use, a bonus earned. -->
+    <div id="toast" class="hidden" role="status"></div>
+
+    <!-- 3-2-1 before the ride. Tilt is calibrated when it reaches zero. -->
+    <div id="countdown" class="hidden">
+      <div id="countdown-number"></div>
+      <div id="countdown-hint"></div>
+    </div>
+
+    <!-- START SCREEN: title, premise, and the big Start button. -->
+    <section id="screen-start" class="screen hidden">
+      <h1 id="start-title"></h1>
+      <p id="start-premise"></p>
+      <button id="start-button" class="big-button" type="button"></button>
+      <p id="build-label"></p>
+    </section>
+
+    <!-- END SCREEN: a stand-in for now, showing the score and how it was earned.
+         The facts and the closing lines arrive in Stage D. -->
+    <section id="screen-end" class="screen scrollable hidden">
+      <h2 id="end-title"></h2>
+      <div id="end-score">
+        <div id="end-score-label"></div>
+        <div id="end-score-value"></div>
+      </div>
+      <div id="end-breakdown"></div>     <!-- ui.js fills this with one row per part of the score -->
+      <div id="end-counts"></div>        <!-- …and with how much was collected and how many obstacles were hit -->
+      <button id="again-button" class="big-button" type="button"></button>
+    </section>
+
+    <!-- PAUSED: appears if the player switches apps or tabs mid-ride. -->
+    <section id="screen-paused" class="screen hidden">
+      <h2 id="paused-title"></h2>
+      <button id="resume-button" class="big-button" type="button"></button>
+    </section>
+
+    <!-- ROTATE MESSAGE: covers everything when a phone is held sideways. -->
+    <div id="rotate" class="hidden">
+      <div class="rotate-phone"></div>
+      <p id="rotate-text"></p>
+    </div>
+
+    <!-- LOADING: visible from the first instant, removed once the game is ready. -->
+    <div id="loading">
+      <div class="spinner"></div>
+      <p id="loading-text">Loading…</p>
+    </div>
+
+    <!-- Debug readout: only appears when the page address ends in ?debug=1.
+         It is one short line; tap it for the full readout, tap again to shrink it. -->
+    <pre id="debug" class="hidden"></pre>
+
+    <!-- Debug error box: with ?debug=1, any error that happens while playing is
+         listed here (message, file, line) with a Copy button. -->
+    <div id="debug-errors" class="hidden scrollable selectable"></div>
+
+  </div>
+
+  <!-- SAFETY NET
+       A small plain script that runs before the game and does not depend on it.
+         • If the game cannot LOAD (very old phone, no connection, blocked CDN,
+           a file that was not uploaded), the player sees a clear message
+           instead of a blank screen. A missing game file is named.
+         • With ?debug=1 in the address, any error that happens AFTER loading is
+           shown on screen with its file and line, so it can be copied from a
+           phone, where there is no developer console to look in.
+           (To see that box working, use ?debug=1&testerror : a harmless test
+           error is made on purpose two seconds after the game has loaded.) -->
+  <script>
+    (function () {
+      var box = document.getElementById('loading');
+      var text = document.getElementById('loading-text');
+      var panel = document.getElementById('debug-errors');
+      var debug = /[?&]debug(=|&|$)/.test(window.location.search);
+      var failed = false;
+
+      // ---- Read the useful parts out of an error: what, which file, which line ----
+      function describe(event) {
+        var error = event.error || event.reason;
+        var info = { message: 'Unknown error', file: '', line: 0, column: 0, stack: '', count: 1 };
+        if (event.message) info.message = String(event.message);
+        else if (error && error.message) info.message = String(error.message);
+        else if (error) info.message = String(error);
+        else if (event.target && (event.target.src || event.target.href)) info.message = 'Could not load ' + (event.target.src || event.target.href);
+        if (event.filename) {
+          info.file = event.filename;
+          info.line = event.lineno || 0;
+          info.column = event.colno || 0;
+        }
+        if (error && error.stack) {
+          info.stack = String(error.stack).split('\n').slice(0, 8).join('\n');
+          var where = /(https?:\/\/[^\s)]+?):(\d+):(\d+)/.exec(info.stack);
+          if (!info.file && where) {
+            info.file = where[1];
+            info.line = Number(where[2]);
+            info.column = Number(where[3]);
+          }
+        }
+        // "main.js:361:15" is easier to read than the whole web address.
+        info.where = info.file ? info.file.split('/').pop().split('?')[0] + ':' + info.line + ':' + info.column : '';
+        return info;
+      }
+
+      // ---- Loading failed: replace the spinner with a message ----
+      function fail(message) {
+        if (window.__gameReady) return;      // the game is already running; leave it alone
+        failed = true;
+        box.classList.add('failed');
+        text.textContent = message;
+      }
+
+      // ---- Which game file is missing? ----
+      // When a file fails to download, the browser does not say which one. So
+      // look: read main.js, follow every  import … from './file.js'  line in it
+      // (and in the files it imports), and see which files are not there.
+      function findMissingFiles(done) {
+        var seen = {}, missing = [], waiting = 0, noAnswer = false;
+        function look(url) {
+          if (seen[url]) return;
+          seen[url] = true;
+          waiting++;
+          fetch(url, { cache: 'no-store' }).then(function (response) {
+            if (response.ok) return response.text();
+            missing.push(url.split('/').pop());
+            return '';
+          }).then(function (source) {
+            var imports = /^\s*(?:import|export)\b[^;]*?from\s+['"](\.\/[^'"]+)['"]/gm, found;
+            while ((found = imports.exec(source))) look(new URL(found[1], url).href);
+          }).catch(function () {
+            noAnswer = true;                 // no reply at all (offline?): not the same as a missing file
+          }).then(function () {
+            waiting--;
+            if (waiting === 0) done(missing, noAnswer);
+          });
+        }
+        look(new URL('./main.js', window.location.href).href);
+      }
+
+      // The 3D library (Three.js) is downloaded from another website, named in
+      // the import map at the top of this page. Some networks block that site.
+      function checkLibrary() {
+        var address;
+        try {
+          address = JSON.parse(document.querySelector('script[type="importmap"]').textContent).imports.three;
+        } catch (error) {
+          return;
+        }
+        fetch(address, { cache: 'no-store' }).then(function (response) {
+          if (!response.ok) throw new Error('not there');
+        }).catch(function () {
+          if (window.__gameReady) return;
+          text.textContent = 'The ride could not load: the 3D library could not be downloaded from ' +
+            new URL(address).hostname + '. This network may be blocking that site. ' +
+            'Try another connection (mobile data, for example), then refresh the page.';
+        });
+      }
+
+      // ---- Debug error box (only with ?debug=1) ----
+      var errors = [];           // each different error once, with a count of how often it happened
+      var title = null, list = null, copyButton = null;     // parts of the box, made when first needed
+      var refreshPending = false;
+
+      // The text for one error. On screen, an error that keeps happening just
+      // says "repeating", so the text holds still while it is being selected.
+      // The copied text has the exact count.
+      function asText(info, exact) {
+        var repeats = info.count > 1 ? (exact ? '   (x' + info.count + ')' : '   (repeating)') : '';
+        return info.message + repeats +
+               (info.where ? '\nat ' + info.where : '') +
+               (info.stack ? '\n' + info.stack : '');
+      }
+      function allText(exact) {
+        return errors.map(function (info) { return asText(info, exact); }).join('\n\n');
+      }
+
+      function copyErrors() {
+        // The page address and the browser's name are added: they help find the cause.
+        var all = allText(true) + '\n\n' + window.location.href + '\n' + navigator.userAgent;
+        function selectInstead() {
+          // Copying was not allowed: highlight the text so it can be copied by hand.
+          var range = document.createRange();
+          range.selectNodeContents(list);
+          var selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          copyButton.textContent = 'Selected: copy it';
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(all).then(function () { copyButton.textContent = 'Copied'; }, selectInstead);
+        } else {
+          selectInstead();
+        }
+      }
+
+      function buildPanel() {
+        var header = document.createElement('div');
+        header.className = 'debug-errors-header';
+        title = document.createElement('strong');
+        list = document.createElement('pre');
+        copyButton = document.createElement('button');
+        copyButton.type = 'button';
+        copyButton.addEventListener('click', copyErrors);
+        var hideButton = document.createElement('button');
+        hideButton.type = 'button';
+        hideButton.textContent = 'Hide';
+        hideButton.addEventListener('click', function () { panel.classList.add('hidden'); });
+        header.appendChild(title);
+        header.appendChild(copyButton);
+        header.appendChild(hideButton);
+        panel.appendChild(header);
+        panel.appendChild(list);
+      }
+
+      function refresh() {
+        refreshPending = false;
+        if (!list) buildPanel();
+        title.textContent = errors.length === 1 ? '1 error' : errors.length + ' errors';
+        list.textContent = allText(false);
+        copyButton.textContent = 'Copy';
+        panel.classList.remove('hidden');
+      }
+
+      function show(info) {
+        // An error inside the game loop happens again 60 times a second. List
+        // it once and count the repeats; only touch the box when its text changes.
+        var changed = false;
+        for (var i = 0; i < errors.length; i++) {
+          if (errors[i].message === info.message && errors[i].where === info.where) {
+            errors[i].count++;
+            changed = errors[i].count === 2;
+            info = null;
+            break;
+          }
+        }
+        if (info) {
+          if (errors.length >= 8) return;    // enough to read; ignore any more
+          errors.push(info);
+          changed = true;
+        }
+        if (changed && !refreshPending) {
+          refreshPending = true;
+          setTimeout(refresh, 100);
+        }
+      }
+
+      // ---- Too old to run at all? ----
+      // Import maps arrived in iOS 16.4 and Chrome 89. Older browsers cannot load the game.
+      var canUseImportMaps = window.HTMLScriptElement && HTMLScriptElement.supports &&
+                             HTMLScriptElement.supports('importmap');
+      if (!canUseImportMaps) {
+        fail('This browser is too old to run the ride. Update your phone, or watch along with a friend.');
+        return;
+      }
+
+      // ---- Listen for anything going wrong ----
+      function onError(event) {
+        var info = describe(event);
+        if (!window.__gameReady) {
+          if (failed) return;                // keep the first message: later failures are usually knock-on effects
+          if (event.message) {
+            // The game's own code failed while starting: a typing mistake in
+            // content.js, for example. Say what, and in which file and line.
+            fail('The ride could not start because of an error in its files: ' + info.message +
+                 (info.where ? ' (at ' + info.where + ')' : ''));
+          } else {
+            fail('The ride could not load. Check your connection, then refresh the page. (' + info.message + ')');
+          }
+          if (!event.message && window.fetch) {
+            // A download failed. If it was one of the game's own files, name it.
+            // If they are all there, see whether the 3D library can be reached.
+            findMissingFiles(function (missing, noAnswer) {
+              if (window.__gameReady) return;
+              if (missing.length > 0) {
+                text.textContent = 'The ride could not load. Missing file' + (missing.length > 1 ? 's' : '') + ': ' +
+                  missing.join(', ') + '. Upload ' + (missing.length > 1 ? 'them' : 'it') +
+                  ' to the same folder as index.html (file names must match exactly), then refresh the page.';
+              } else if (!noAnswer) {
+                checkLibrary();
+              }
+            });
+          }
+        } else if (debug) {
+          show(info);
+        }
+      }
+      window.addEventListener('error', onError, true);
+      window.addEventListener('unhandledrejection', onError);
+
+      if (debug) {
+        // Three.js reports graphics problems with console.error instead of
+        // throwing them. In debug mode, list those too.
+        var originalConsoleError = console.error;
+        console.error = function () {
+          var parts = [];
+          for (var i = 0; i < arguments.length; i++) parts.push(String(arguments[i]));
+          if (window.__gameReady) show({ message: parts.join(' '), where: '', stack: '', count: 1 });
+          originalConsoleError.apply(console, arguments);
+        };
+      }
+
+      // ---- Trying the error box out ----
+      // With ?debug=1&testerror in the address, make one harmless error on
+      // purpose, two seconds after the game has loaded.
+      if (debug && /[?&]testerror(=|&|$)/.test(window.location.search)) {
+        var waitingToTest = setInterval(function () {
+          if (!window.__gameReady) return;
+          clearInterval(waitingToTest);
+          setTimeout(function () { throw new Error('This is only a test. The error box works.'); }, 2000);
+        }, 250);
+      }
+
+      // Reassure players on slow connections.
+      setTimeout(function () {
+        if (!window.__gameReady && !failed) text.textContent = 'Still loading… slow connections can take a few seconds.';
+      }, 6000);
+    })();
+  </script>
+
+  <!-- The game itself. main.js loads all the other .js files. -->
+  <script type="module" src="./main.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,602 @@
+/* =============================================================================
+   style.css — how everything that is NOT the 3D world looks
+   =============================================================================
+   The 3D ride is drawn on one <canvas>. Every screen, button and label is
+   ordinary HTML laid on top of it and styled here.
+
+   Sunlight rule: all text is white on dark, or dark on white, with strong
+   contrast, so it stays readable outdoors.
+   ============================================================================= */
+
+:root {
+  --ink: #0f1720;                         /* near-black, used for backgrounds */
+  --paper: #ffffff;
+  --shade: rgba(10, 16, 24, 0.72);        /* dark see-through panel */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Width of the balance scale in the HUD: small on phones, larger on laptops. */
+  --scale-width: clamp(104px, 30vmin, 150px);
+
+  /* The notch and rounded corners of modern phones: keep content clear of them. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+/* --- The page never scrolls, zooms, or selects text ------------------------ */
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;              /* no pull-to-refresh, no rubber-band bounce */
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font);
+  -webkit-user-select: none;
+  user-select: none;                      /* no accidental text selection */
+  -webkit-touch-callout: none;            /* no long-press menu on iPhone */
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+#game {
+  position: fixed;                        /* pinned to the visible screen, whatever the address bar does */
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;                     /* touches go to the game, not to scrolling or zooming */
+}
+
+#scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.hidden { display: none !important; }
+
+/* --- Full-screen panels: start, end, paused -------------------------------- */
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: calc(24px + var(--safe-top)) calc(24px + var(--safe-right))
+           calc(24px + var(--safe-bottom)) calc(24px + var(--safe-left));
+  box-sizing: border-box;
+  text-align: center;
+  /* Darker toward the bottom so the 3D track still shows through behind the title. */
+  background: linear-gradient(rgba(10, 16, 24, 0.45), rgba(10, 16, 24, 0.86));
+}
+
+/* A screen that can be taller than the phone (the end screen) scrolls. The
+   auto margins keep it centered when everything fits and let it scroll from
+   the very top when it does not. */
+.screen.scrollable {
+  justify-content: flex-start;
+  overflow-y: auto;
+  touch-action: pan-y;                    /* allow an up-down swipe to scroll, nothing else */
+  -webkit-overflow-scrolling: touch;
+}
+.screen.scrollable > :first-child { margin-top: auto; }
+.screen.scrollable > :last-child { margin-bottom: auto; }
+
+.screen h1 {
+  margin: 0;
+  max-width: 14em;
+  font-size: clamp(30px, 8.5vmin, 68px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+  text-wrap: balance;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+}
+
+.screen h2 {
+  margin: 0;
+  font-size: clamp(26px, 7vmin, 52px);
+  font-weight: 800;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+}
+
+.screen p {
+  margin: 0;
+  max-width: 28em;
+  font-size: clamp(16px, 4.2vmin, 24px);
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+/* The one big button on each screen. Large enough to hit without looking. */
+.big-button {
+  margin-top: 14px;
+  min-width: min(78vw, 340px);
+  min-height: 72px;
+  padding: 0 32px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 800 clamp(22px, 6vmin, 30px)/1 var(--font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.big-button:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); }
+.big-button:focus-visible { outline: 4px solid #ffd23f; outline-offset: 4px; }
+
+#build-label {
+  position: absolute;
+  bottom: calc(12px + var(--safe-bottom));
+  left: 0;
+  right: 0;
+  margin: 0 auto;                         /* keeps it centered on wide screens too */
+  font-size: 13px;
+  opacity: 0.6;
+}
+
+/* --- Ride HUD --------------------------------------------------------------- */
+#hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;                   /* touches pass straight through to the game */
+}
+
+/* Slim progress bar across the very top. */
+#hud-progress {
+  position: absolute;
+  top: calc(8px + var(--safe-top));
+  left: calc(12px + var(--safe-left));
+  right: calc(12px + var(--safe-right));
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(10, 16, 24, 0.55);
+  overflow: hidden;
+}
+#hud-progress-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--paper);
+  transform-origin: left center;
+  transform: scaleX(0);                   /* main.js grows this from 0 to 1 over the ride */
+}
+
+/* The top of the HUD: two rows stacked under the progress bar.
+     row 1:  zone name ................ score
+     row 2:  streak ................... re-center button (tilt only)
+   Each row is a "flex" row: its two ends share the width between them, so
+   they can never overlap. The zone name and the button are allowed to shrink
+   (ending in "…" if they must); the score and the streak never shrink. */
+#hud-top {
+  position: absolute;
+  top: calc(22px + var(--safe-top));
+  left: calc(12px + var(--safe-left));
+  right: calc(12px + var(--safe-right));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hud-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Every HUD label is a dark see-through pill with bold white text. */
+#hud-zone, #hud-score, #hud-streak {
+  border-radius: 10px;
+  background: var(--shade);
+  font-weight: 800;
+}
+
+#hud-zone {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 6px 12px;
+  font-size: clamp(13px, 4vmin, 20px);
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#hud-score {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  padding: 5px 12px;
+  line-height: 1;
+}
+#hud-score-label, #hud-streak-label {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+#hud-score-value {
+  font-size: clamp(18px, 5.4vmin, 28px);
+  font-variant-numeric: tabular-nums;     /* digits all the same width, so the number does not jiggle */
+}
+#hud-score-value.bump { animation: bump 0.18s ease-out; }
+@keyframes bump {
+  from { transform: scale(1.18); }
+  to   { transform: scale(1); }
+}
+
+#hud-streak {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+}
+#hud-multiplier {
+  font-size: clamp(18px, 5.4vmin, 26px);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+#hud-streak-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* A tiny bar that fills as the next multiplier gets closer. (The bar under the
+   balance scale looks the same, and fills as the scale gets loaded.) */
+#hud-streak-bar, #hud-scale-bar {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.28);
+  overflow: hidden;
+}
+#hud-streak-bar { width: 46px; }
+#hud-streak-fill, #hud-scale-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--paper);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 0.15s ease-out;
+}
+/* The streak pill shudders when an obstacle resets it. */
+#hud-streak.lost { animation: streak-lost 0.4s ease-out; }
+@keyframes streak-lost {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+
+/* Top right, away from where thumbs rest, so it is not pressed by accident. */
+#recenter-button {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 12px;
+  background: var(--shade);
+  color: var(--paper);
+  font: 700 clamp(12px, 3.6vmin, 15px)/1 var(--font);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: auto;                   /* this one IS tappable */
+  touch-action: manipulation;
+}
+
+/* --- The balance scale, bottom center, sitting over the cart's hood --------- */
+/* Its gold and salt colors (--gold, --salt) are set from content.js by ui.js. */
+#hud-scale {
+  position: absolute;
+  left: 50%;
+  bottom: calc(10px + var(--safe-bottom));
+  transform: translateX(-50%);
+  width: var(--scale-width);
+  padding: 5px 8px 6px;
+  box-sizing: border-box;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: var(--shade);
+}
+#hud-scale svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+#hud-scale-bar { margin-top: 3px; }
+.scale-line {
+  fill: none;
+  stroke: var(--paper);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.scale-thin { stroke-width: 1.6; }
+.scale-base { stroke-width: 4.5; }
+.scale-pivot { fill: var(--paper); }
+.scale-gold, .scale-salt { stroke: rgba(0, 0, 0, 0.4); stroke-width: 1; }
+.scale-gold { fill: var(--gold); }
+.scale-salt { fill: var(--salt); }
+/* The tick, and a white outline, appear while the scale is balanced. */
+#scale-tick { opacity: 0; transition: opacity 0.2s; }
+#scale-tick circle { fill: var(--paper); }
+#scale-tick path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#hud-scale.balanced { border-color: var(--paper); }
+#hud-scale.balanced #scale-tick { opacity: 1; }
+
+/* --- Hit flash: a glow around the screen edges when an obstacle is hit ------- */
+/* Its color (--hazard) is set from content.js by ui.js. */
+#hit-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 50%, var(--hazard) 135%);
+}
+#hit-flash.flash { animation: hit-flash 0.45s ease-out; }
+@keyframes hit-flash {
+  from { opacity: 0.9; }
+  to   { opacity: 0; }
+}
+
+/* --- Toast: a short pop-up message ------------------------------------------ */
+#toast {
+  position: absolute;
+  left: 50%;
+  /* Just above the cart's hood, and always clear of the balance scale below it. */
+  bottom: calc(max(19%, var(--scale-width) * 0.62 + 36px) + var(--safe-bottom));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(86vw, 520px);
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: var(--shade);
+  font-size: clamp(16px, 4.2vmin, 21px);
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  text-wrap: balance;
+  white-space: pre-line;                  /* a message may have more than one line */
+  pointer-events: none;
+  animation: toast-in 0.25s ease-out;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translate(-50%, 10px); }
+  to   { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* --- Countdown --------------------------------------------------------------- */
+#countdown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  box-sizing: border-box;
+  text-align: center;
+  pointer-events: none;
+  background: radial-gradient(rgba(10, 16, 24, 0.5), rgba(10, 16, 24, 0.15));
+}
+#countdown-number {
+  font-size: clamp(110px, 38vmin, 260px);
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+}
+#countdown-hint {
+  max-width: 20em;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: var(--shade);
+  font-size: clamp(17px, 4.6vmin, 24px);
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+/* --- End screen: the score and how it was earned ------------------------------ */
+#end-score { line-height: 1; }
+#end-score-label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+#end-score-value {
+  margin-top: 6px;
+  font-size: clamp(44px, 14vmin, 84px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+}
+/* Two columns: what it was for on the left, the points on the right. */
+#end-breakdown {
+  width: min(100%, 320px);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 16px;
+  font-size: clamp(15px, 4vmin, 19px);
+  text-align: left;
+}
+#end-breakdown .points {
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* Three short counts side by side; on a narrow phone they wrap onto more lines. */
+#end-counts {
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 18px;
+  font-size: clamp(13px, 3.6vmin, 16px);
+  opacity: 0.85;
+}
+#end-counts span { white-space: nowrap; }
+
+/* --- "Rotate your phone" message --------------------------------------------- */
+#rotate {
+  position: absolute;
+  inset: 0;
+  z-index: 20;                            /* above every other screen */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: var(--ink);
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+}
+#rotate p { margin: 0; }
+/* A little phone outline, drawn with borders, that tips upright. */
+.rotate-phone {
+  width: 44px;
+  height: 78px;
+  border: 5px solid var(--paper);
+  border-radius: 10px;
+  animation: tip-upright 1.8s ease-in-out infinite;
+}
+@keyframes tip-upright {
+  0%, 25%   { transform: rotate(-90deg); }
+  60%, 100% { transform: rotate(0deg); }
+}
+
+/* --- Loading ------------------------------------------------------------------ */
+#loading {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 32px;
+  box-sizing: border-box;
+  background: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
+  text-align: center;
+}
+#loading p { margin: 0; max-width: 22em; line-height: 1.4; }
+.spinner {
+  width: 46px;
+  height: 46px;
+  border: 5px solid rgba(255, 255, 255, 0.25);
+  border-top-color: var(--paper);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+#loading.failed .spinner { display: none; }       /* stop spinning once we know it failed */
+
+/* --- Debug readout (?debug=1) -------------------------------------------------- */
+#debug {
+  position: absolute;
+  right: calc(8px + var(--safe-right));
+  top: calc(128px + var(--safe-top));     /* under the HUD's two rows */
+  max-width: calc(100% - 16px - var(--safe-left) - var(--safe-right));
+  margin: 0;
+  padding: 6px 8px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #d7ffd9;
+  font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace;
+  pointer-events: auto;                   /* tappable: a tap opens or shuts it */
+  touch-action: manipulation;
+  cursor: pointer;
+  /* Shut (the usual state): one short line, cut off rather than wrapped. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#debug.open {
+  white-space: pre-wrap;                  /* open: every line, wrapped on narrow phones instead of running off the screen */
+}
+
+/* --- Debug error box (?debug=1) ------------------------------------------------- */
+/* Lists errors that happen while playing. Unlike the rest of the page its text
+   CAN be selected and scrolled, so it can be copied from a phone. */
+#debug-errors {
+  position: absolute;
+  left: calc(8px + var(--safe-left));
+  right: calc(8px + var(--safe-right));
+  top: 26%;
+  max-height: 46%;
+  z-index: 40;                            /* above everything, whatever screen is showing */
+  overflow: auto;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  border: 2px solid #ff7b7b;
+  border-radius: 10px;
+  background: #220606;
+  color: #ffecec;
+  font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace;
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+  touch-action: pan-y;
+}
+#debug-errors pre {
+  margin: 8px 0 0;
+  font: inherit;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.debug-errors-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.debug-errors-header strong { flex: 1; font-size: 13px; }
+.debug-errors-header button {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #ffecec;
+  color: #3a0a0a;
+  font: 700 13px/1 var(--font);
+  touch-action: manipulation;
+}
+
+/* Less motion: for people whose device asks for it, and (through the
+   "reduced-motion" class that main.js sets) for players who choose it in the
+   game's own settings. Decorative animation is switched off. */
+@media (prefers-reduced-motion: reduce) {
+  #toast, .rotate-phone { animation: none; }
+}
+.reduced-motion #toast,
+.reduced-motion .rotate-phone,
+.reduced-motion #hud-score-value.bump,
+.reduced-motion #hud-streak.lost { animation: none; }
