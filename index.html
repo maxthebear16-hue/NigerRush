@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<!-- index.html: the page itself.
+     File version: 11  (The "safety net" script near the bottom of this file
+     knows which version of the game's other files goes with this one, and
+     says so on screen if an older copy of one has been left on the site.) -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+
+  <!-- Fit the phone screen exactly and switch off pinch-zoom.
+       viewport-fit=cover lets the game draw behind the notch on newer phones. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#101820">
+
+  <!-- The real title is filled in from content.js when the game starts. -->
+  <title>Ride</title>
+
+  <!-- IMPORT MAP
+       The game files say:  import * as THREE from 'three'
+       This map tells the browser where 'three' actually lives: one exact,
+       pinned version of Three.js on the jsDelivr CDN. Because the version
+       number is fixed, the game can never be broken by a Three.js update.
+       (This block must come before anything that loads a module.) -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"
+    }
+  }
+  </script>
+
+  <!-- Start downloading Three.js right away, in parallel with everything else. -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js">
+
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+  <div id="game">
+
+    <!-- The 3D world is drawn here. Touching it steers (when tilt is unavailable). -->
+    <canvas id="scene"></canvas>
+
+    <!-- THE SWEETS. Five sweets and a sparkle, each drawn once here out of
+         simple shapes and then reused wherever one is wanted (the badge on the
+         start screen, the how-to pictures, the win screen) with
+         <use href="#sweet-…">. They take their color from wherever they are
+         used. Nothing in this block is shown by itself, and there are no image
+         files: these drawings ARE the candy pictures. No brand is shown. -->
+    <svg id="sweet-shapes" aria-hidden="true">
+      <defs>
+        <symbol id="sweet-wrap" viewBox="0 0 48 48">                 <!-- a sweet in a twisted wrapper -->
+          <path class="sweet-body" d="M3 13 L15 20 L15 28 L3 35 Q7 24 3 13 Z M45 13 L33 20 L33 28 L45 35 Q41 24 45 13 Z"/>
+          <ellipse class="sweet-body" cx="24" cy="24" rx="12.5" ry="10"/>
+          <path class="sweet-stripe" d="M18 16 L21 32 M24.5 14.5 L27 33.5 M31 16.5 L32.5 31"/>
+          <ellipse class="sweet-shine" cx="19" cy="19.5" rx="4" ry="2"/>
+        </symbol>
+        <symbol id="sweet-lolly" viewBox="0 0 48 48">                <!-- a lollipop -->
+          <rect class="sweet-stick" x="22.3" y="27" width="3.4" height="19" rx="1.7"/>
+          <circle class="sweet-body" cx="24" cy="17" r="13.5"/>
+          <path class="sweet-stripe" d="M24 17 C24 12 31 12 31 17 C31 24 19 25 18 17 C17 8 33 6 34 17"/>
+        </symbol>
+        <symbol id="sweet-drop" viewBox="0 0 48 48">                 <!-- a gumdrop -->
+          <path class="sweet-body" d="M7 38 Q6 9 24 9 Q42 9 41 38 Q24 44 7 38 Z"/>
+          <path class="sweet-shine" d="M15 22 Q16 15 22 13 Q19 17 18 23 Z"/>
+          <path class="sweet-stripe sweet-dots" d="M14 31 h0.1 M22 34 h0.1 M31 32 h0.1 M27 25 h0.1 M35 26 h0.1"/>
+        </symbol>
+        <symbol id="sweet-mint" viewBox="0 0 48 48">                 <!-- a round striped mint -->
+          <circle class="sweet-body" cx="24" cy="24" r="16"/>
+          <path class="sweet-stripe sweet-wide" d="M24 24 L24 8 M24 24 L37.9 16 M24 24 L37.9 32 M24 24 L24 40 M24 24 L10.1 32 M24 24 L10.1 16"/>
+          <circle class="sweet-shine" cx="24" cy="24" r="3.2"/>
+        </symbol>
+        <symbol id="sweet-bean" viewBox="0 0 48 48">                 <!-- a jelly bean -->
+          <path class="sweet-body" d="M9 30 Q3 15 17 11 Q30 8 39 15 Q47 24 37 33 Q27 41 15 37 Q11 35 9 30 Z"/>
+          <path class="sweet-shine" d="M14 20 Q18 14 26 13 Q20 17 17 22 Z"/>
+        </symbol>
+        <symbol id="sparkle" viewBox="0 0 48 48">                    <!-- a four-pointed sparkle -->
+          <path d="M24 2 L28.5 19.5 L46 24 L28.5 28.5 L24 46 L19.5 28.5 L2 24 L19.5 19.5 Z"/>
+        </symbol>
+        <!-- The candy jar's shape: used for the jar in the HUD and in the how-to pictures. -->
+        <symbol id="jar-glass" viewBox="0 0 40 52">
+          <path class="jar-outline" d="M9 13 L31 13 Q32 19 35 22 Q36.5 24 36.5 28 L36.5 44 Q36.5 49 31.5 49 L8.5 49 Q3.5 49 3.5 44 L3.5 28 Q3.5 24 5 22 Q8 19 9 13 Z"/>
+          <rect class="jar-lid" x="8" y="5" width="24" height="8" rx="2.5"/>
+        </symbol>
+        <!-- The inside of that jar: whatever fills it is trimmed to this shape. -->
+        <clipPath id="jar-inside">
+          <path d="M9 13 L31 13 Q32 19 35 22 Q36.5 24 36.5 28 L36.5 44 Q36.5 49 31.5 49 L8.5 49 Q3.5 49 3.5 44 L3.5 28 Q3.5 24 5 22 Q8 19 9 13 Z"/>
+        </clipPath>
+        <!-- A loudspeaker, for the Sound buttons: drawn once here, like the
+             sweets. style.css shows the two waves while sound is on, and the
+             cross while it is off. -->
+        <symbol id="speaker" viewBox="0 0 24 24">
+          <path class="speaker-body" d="M3 9.2 H7.2 L12.4 4.6 V19.4 L7.2 14.8 H3 Z"/>
+          <path class="speaker-waves" d="M15.6 9 Q17.8 12 15.6 15 M18.4 6.4 Q22.6 12 18.4 17.6"/>
+          <path class="speaker-cross" d="M16.2 9.4 L21.4 14.6 M21.4 9.4 L16.2 14.6"/>
+        </symbol>
+        <!-- A pineapple, drawn in flat faces: extreme mode's bubble and its
+             tapping game use it if the picture pineapple.png is not on the
+             site. (A joke item, like the monkeys: nothing to do with history.) -->
+        <symbol id="pineapple-drawn" viewBox="0 0 48 64">
+          <polygon class="pine-leaf-dark" points="7,27 10,6 18,19 24,1 30,19 39,4 41,27"/>
+          <polygon class="pine-leaf" points="7,27 14,12 20,25 26,10 31,25 38,13 41,27 24,31"/>
+          <polygon class="pine-body" points="7,27 24,31 41,27 46,41 39,58 24,63 9,58 2,41"/>
+          <polygon class="pine-body-light" points="24,31 41,27 46,41 31,45"/>
+          <polygon class="pine-body-dark" points="2,41 16,45 9,58"/>
+          <polygon class="pine-body-dark" points="31,45 39,58 24,63 22,51"/>
+        </symbol>
+        <!-- A small explosion, as in a comic: for the Extreme switch on the end
+             screen. (The big one on the start screen's banner is drawn by
+             ui.js, to fit the banner.) Like the sweets, it is a prize-booth
+             drawing and has nothing to do with history. -->
+        <symbol id="boom" viewBox="0 0 24 24">
+          <polygon class="boom-icon-flash" points="12,0.6 14.3,5.6 19.2,2.9 18.6,8.3 23.4,9.6 19.6,13.2 22.4,17.6 17.1,17.7 16.4,23 12.6,19.4 8.6,23.2 7.5,18 2.2,18.6 4.6,13.9 0.6,10.4 5.6,8.9 4.4,3.6 9.5,5.6"/>
+          <polygon class="boom-icon-blast" points="12,5 13.4,8 16.4,6.6 15.9,9.8 19,10.6 16.6,12.8 18.2,15.6 15,15.6 14.5,18.8 12.2,16.6 9.8,18.9 9.2,15.7 6,16.1 7.5,13.2 5,11.1 8.1,10.2 7.4,7 10.5,8.2"/>
+        </symbol>
+      </defs>
+    </svg>
+
+    <!-- A red glow around the edges of the screen, shown for a moment when an obstacle is hit. -->
+    <div id="hit-flash"></div>
+
+    <!-- One bright flash across the screen, at the moment Extreme mode is switched on. -->
+    <div id="boom-flash" aria-hidden="true"></div>
+
+    <!-- A NOTE ON WORDS
+         Buttons, headings and labels below are empty on purpose. Every word the
+         player reads comes from content.js, and ui.js puts it in place when the
+         game starts. To change any wording, edit content.js, not this file.
+         (The only words written here are the loading messages and the debug
+         tools near the bottom. The loading messages have to appear before
+         content.js has been downloaded; the debug tools are for you, and
+         players never see them.)
+
+         A NOTE ON PICTURES
+         The small pictures below (the balance scale, the candy jar, the sweets,
+         the how-to pictures) are drawings made of lines and shapes, written
+         out as SVG. The game needs no image files. (The only ones it will
+         use, if it finds them, are your pictures of the prize, candy.jpg and
+         candy2.jpg (see the start screen below), and extreme mode's picture
+         of the pineapple, pineapple.png.)
+
+         A NOTE ON SOUND
+         The music is five sound files that sit beside this page; their names
+         are listed in content.js ("sound"), and audio.js plays them. The
+         small sound effects are made by audio.js itself and need no files.
+         Sound starts switched on (content.js can change that), but no phone
+         lets a page make sound before the first tap, so the music begins with
+         the countdown. The Sound buttons below switch it off and on. -->
+
+    <!-- RIDE HUD: shown while riding. -->
+    <div id="hud" class="hidden">
+
+      <!-- A slim bar across the very top that fills up over the ride. -->
+      <div id="hud-progress"><div id="hud-progress-fill"></div></div>
+
+      <!-- The top of the HUD. On an upright phone (and on a laptop) it is two
+           rows that share the width of the screen; whatever does not fit
+           shrinks or is shortened with "…", so nothing can ever overlap, even
+           on a phone only 320 pixels wide. On a phone held sideways style.css
+           lays the same four pieces out as two columns, left and right, and
+           the space between them is where messages appear. -->
+      <div id="hud-top">
+        <div class="hud-row">
+          <!-- The zone's name, and to its left, in extreme mode only, THE
+               PINEAPPLE'S BUBBLE: a small see-through circle in the top left
+               corner. It is empty until the player picks up the pineapple
+               (on the hidden side track: detour.js); then the pineapple's
+               picture sits in it, until the pineapple is thrown. The picture
+               is pineapple.png (its name is in content.js); if that file is
+               not on the site, the small drawing above is used instead. -->
+          <div id="hud-zone-side">
+            <div id="hud-pineapple" role="img">
+              <img id="pineapple-photo" alt="">
+              <svg viewBox="0 0 48 64" aria-hidden="true"><use href="#pineapple-drawn"/></svg>
+            </div>
+            <div id="hud-zone"></div>
+          </div>
+          <div id="hud-score">
+            <span id="hud-score-label"></span>
+            <span id="hud-score-value">0</span>
+          </div>
+        </div>
+        <div class="hud-row">
+          <!-- The streak, and beside it the ride's own small Sound button: just
+               the loudspeaker, no words. (The other Sound buttons, on the
+               start, Paused and end screens, have words as well. ui.js keeps
+               them all showing the same thing.) -->
+          <div id="hud-streak-side">
+            <div id="hud-streak">
+              <span id="hud-multiplier"></span>
+              <span id="hud-streak-detail">
+                <span id="hud-streak-label"></span>
+                <span id="hud-streak-bar"><span id="hud-streak-fill"></span></span>
+              </span>
+            </div>
+            <button id="hud-sound" class="sound-button" type="button" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#speaker"/></svg>
+            </button>
+          </div>
+          <button id="recenter-button" class="hidden" type="button"></button>
+        </div>
+
+        <!-- MESSAGES: one panel for everything the game says during the ride.
+             It has two parts, and either or both can be showing:
+               • the notice: a short game message (how to steer, a bonus
+                 earned, "tilt re-centered");
+               • the fact: one of the zone's facts, shown on a calm stretch,
+                 with its source in small print under it (if content.js has
+                 a source for it; if not, that line is simply left out).
+             Because both live in the one panel, a bonus message and a fact
+             banner can be on screen together without ever overlapping.
+             style.css decides where the panel sits: low on the screen, just
+             above the cart, on an upright phone or a laptop; at the top,
+             between the zone name and the score, on a phone held sideways. -->
+        <div id="message-slot">
+          <div id="messages" class="hidden" role="status">
+            <div id="notice" class="hidden"></div>
+            <div id="fact" class="hidden">
+              <span id="fact-text"></span>
+              <span id="fact-source" class="hidden"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- THE BALANCE SCALE AND THE CANDY JAR.
+           The scale: gold on the left pan, salt on the right. ui.js tips the
+           beam. While the scale is LEVEL the panel is calm and green, with a
+           tick; while it is TIPPED it turns red and shakes, and the words say
+           which side is too heavy and what to do about it.
+           The jar: fills toward the number that wins (the count beside it
+           says how far). A candy pops in for every pickup that counts; the jar
+           looks frozen while the scale is tipped, because nothing counts then;
+           candies fly out when the cart crashes, with the number lost shown
+           large over the jar; and it glows once it is full.
+           (How all of that looks is in style.css. ui.js only switches classes
+           on and off: "level" or "tipped" on the whole panel; "pop", "spill",
+           "full" and "celebrate" on the jar; "in" on each sweet inside it.) -->
+      <div id="hud-scale" class="level">
+        <div id="scale-words"></div>
+        <div id="scale-row">
+          <svg id="scale-drawing" viewBox="0 0 120 66" aria-hidden="true">
+            <line class="scale-line" x1="60" y1="20" x2="60" y2="56"/>            <!-- the post -->
+            <line class="scale-line scale-base" x1="45" y1="58" x2="75" y2="58"/>  <!-- its base -->
+            <g id="scale-beam">
+              <line class="scale-line" x1="16" y1="20" x2="104" y2="20"/>          <!-- the beam -->
+              <g id="scale-pan-gold">
+                <path class="scale-line scale-thin" d="M16 20 L5 44 M16 20 L27 44"/>      <!-- strings -->
+                <path class="scale-line" d="M3 44 Q16 54 29 44"/>                         <!-- the pan -->
+                <path class="scale-gold" d="M16 29 L23 37 L16 45 L9 37 Z"/>               <!-- a piece of gold -->
+              </g>
+              <g id="scale-pan-salt">
+                <path class="scale-line scale-thin" d="M104 20 L93 44 M104 20 L115 44"/>
+                <path class="scale-line" d="M91 44 Q104 54 117 44"/>
+                <rect class="scale-salt" x="96" y="33" width="16" height="11" rx="1.5"/>  <!-- a slab of salt -->
+              </g>
+            </g>
+            <circle class="scale-pivot" cx="60" cy="20" r="3.2"/>
+            <g id="scale-tick">
+              <circle cx="60" cy="8" r="7.5"/>
+              <path d="M56 8 L59 11.2 L64.6 4.8"/>
+            </g>
+          </svg>
+          <div id="hud-jar">
+            <svg viewBox="0 0 40 52" aria-hidden="true">
+              <g clip-path="url(#jar-inside)">
+              <rect id="jar-fill" x="2" y="49" width="36" height="0"/>               <!-- ui.js raises this as the jar fills -->
+              <g id="jar-bits">                                                     <!-- sweets that show one by one as it fills -->
+                <circle class="jar-bit bit-a" cx="11" cy="44" r="3.4"/><circle class="jar-bit bit-b" cx="20" cy="45" r="3.4"/><circle class="jar-bit bit-c" cx="29" cy="44" r="3.4"/>
+                <circle class="jar-bit bit-d" cx="15" cy="38" r="3.4"/><circle class="jar-bit bit-e" cx="25" cy="38" r="3.4"/>
+                <circle class="jar-bit bit-b" cx="10" cy="32" r="3.4"/><circle class="jar-bit bit-a" cx="20" cy="31" r="3.4"/><circle class="jar-bit bit-d" cx="30" cy="32" r="3.4"/>
+                <circle class="jar-bit bit-c" cx="15" cy="25" r="3.4"/><circle class="jar-bit bit-e" cx="25" cy="25" r="3.4"/>
+              </g>
+              </g>
+              <use href="#jar-glass"/>
+              <path id="jar-frost" d="M20 22 L20 42 M11.3 27 L28.7 37 M28.7 27 L11.3 37"/>   <!-- a snowflake: shown while the scale is tipped and the jar is frozen -->
+              <circle id="jar-drop" cx="20" cy="9" r="4"/>                           <!-- the candy that pops in -->
+              <g id="jar-flying">                                                    <!-- the candies that fly out in a crash -->
+                <circle class="bit-a" cx="20" cy="12" r="3.4"/><circle class="bit-c" cx="20" cy="12" r="3.4"/><circle class="bit-e" cx="20" cy="12" r="3.4"/>
+                <circle class="bit-b" cx="20" cy="12" r="3.4"/><circle class="bit-d" cx="20" cy="12" r="3.4"/><circle class="bit-a" cx="20" cy="12" r="3.4"/><circle class="bit-c" cx="20" cy="12" r="3.4"/>
+              </g>
+              <g id="jar-sparks">                                                    <!-- sparkles: shown when the jar fills -->
+                <use href="#sparkle" x="-9" y="-2" width="15" height="15"/><use href="#sparkle" x="33" y="8" width="13" height="13"/><use href="#sparkle" x="27" y="-9" width="11" height="11"/>
+              </g>
+            </svg>
+            <div id="jar-count"><span id="jar-now">0</span><span id="jar-goal"></span></div>
+            <div id="jar-lost" aria-hidden="true"></div>                             <!-- how many candies a crash spilled ("−30"), large, for a moment -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3-2-1 before the ride. Tilt is calibrated when it reaches zero.
+         While it counts, the scale and the candy jar are already on screen
+         (the rest of the HUD waits for the ride), so that the sign below has
+         something to point at. In extreme mode the number is a rainbow. -->
+    <div id="countdown" class="hidden">
+      <div id="countdown-number"></div>
+      <div id="countdown-hint"></div>
+    </div>
+
+    <!-- THE SIGN AS A RIDE BEGINS ("goal-pop"), in both modes. During the
+         3-2-1 a comic explosion, like the Extreme banner, pops up beside the
+         candy jar: "GET 200 TO WIN!" (whatever number wins this ride), with a
+         bobbing arrow that points at the jar's count. Two pictures of the
+         prize pop up on its corners, one after the other: two of your own
+         pictures, picked at random each ride (see "photos" in content.js), or
+         two of the drawn sweets if there are none. ui.js writes the words,
+         draws the explosion to fit, and puts the sign where there is room:
+         above the jar on an upright phone, beside it on a sideways one. It
+         goes the moment the ride starts. Like everything about the candy, it
+         is a prize-booth sign and has nothing to do with history. -->
+    <div id="goal-pop" class="hidden" aria-hidden="true">
+      <div id="goal-sign">
+        <div id="goal-body">
+          <svg id="goal-art" class="boom-art"></svg>
+          <span id="goal-words"><span id="goal-line-1"></span><span id="goal-line-2"></span></span>
+          <span id="goal-pic-1" class="goal-pic"></span>
+          <span id="goal-pic-2" class="goal-pic"></span>
+        </div>
+      </div>
+      <svg id="goal-arrow" viewBox="0 0 40 46"><path d="M12 2 L28 2 L28 22 L38 22 L20 44 L2 22 L12 22 Z"/></svg>
+    </div>
+
+    <!-- EXTREME MODE: THE MONKEYS. (A joke, like the candy: not history.)
+         "alarm" is the red comic alert as the monkeys come ("MONKEYS
+         INCOMING!"): an explosion like the Extreme banner, drawn by ui.js to
+         fit its words, with a red glow around the edges of the screen. It
+         swells and shrinks, never faster than twice a second.
+         "throw" is the tapping game for a player who carries the pineapple:
+         the whole screen goes dark and takes every tap (every finger counts,
+         and so does every key and every click); a yellow bar across the top
+         fills toward 100%, with the percentage under it on the left and the
+         time that is left on the right; and a pineapple bursts out of every
+         tap. main.js keeps the count and the clock; ui.js only shows them. -->
+    <div id="alarm" class="hidden" role="alert">
+      <div id="alarm-edge"></div>
+      <div id="alarm-body">
+        <svg id="alarm-art" class="boom-art"></svg>
+        <span id="alarm-words"></span>
+      </div>
+    </div>
+    <div id="throw" class="hidden">
+      <div id="throw-dark"></div>
+      <div id="throw-pops" aria-hidden="true"></div>
+      <div id="throw-top">
+        <div id="throw-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="throw-fill"></div></div>
+        <div id="throw-numbers"><span id="throw-percent">0%</span><span id="throw-time"></span></div>
+      </div>
+      <div id="throw-words">
+        <div id="throw-prompt" role="status"></div>
+        <div id="throw-how"></div>
+      </div>
+    </div>
+
+    <!-- START SCREEN: the tagline across the top; the title, premise and the big
+         Start button, with the small Sound button under it; and the candy
+         badge with one line under it (how many candies win).
+         The badge is made to catch the eye from across a room: bright, big,
+         and never still. Its starburst turns, its words rock, and its sweets
+         bounce, spin and sparkle in a loop, like GIF stickers. (The movement
+         is CSS animation, in style.css. There is no video, GIF or image file.)
+         It is one drawing, so it grows and shrinks to fit whatever room the
+         screen has.
+         THE PICTURES OF THE PRIZE. If pictures named candy.jpg and
+         candy2.jpg (or .png) have been uploaded beside index.html, ui.js
+         shows them at the badge's two lower corners, each in a white frame
+         like a sticker ("badge-photo-1" and "badge-photo-2"; one picture
+         alone sits in the middle), and the rest of the badge shrinks toward
+         the top to make room. A picture of any shape fits: its frame takes
+         the picture's shape. If there are no such files, the frames stay
+         hidden and the drawn sweets do the job. A missing picture is normal:
+         it is not an error. (Their names are listed in content.js.)
+         On an upright phone style.css stacks: tagline, title, premise, badge,
+         its line, Start, Sound, the Extreme banner. On a wide screen the
+         tagline stays at the top in the middle, the badge takes the left half
+         (with the Extreme banner under it) and the rest the right.
+         The Sound button switches sound off (and on again); the choice is
+         remembered on the player's device.
+         THE EXTREME BANNER, at the bottom of the screen (on a wide screen:
+         at the bottom of the badge's half), is a button drawn as an explosion
+         in a comic. Tapping it switches EXTREME MODE on, and tapping it again
+         switches it off: a harder ride that needs more candies and wins
+         several times the candy (the numbers are in score.js, the words in
+         content.js). Like the badge it never holds still. The
+         explosion is a drawing that ui.js makes to fit the banner; there is
+         no GIF or image file. -->
+    <section id="screen-start" class="screen hidden">
+      <p id="start-tagline"></p>
+      <div id="start-side">
+        <div id="start-words">
+          <h1 id="start-title"></h1>
+          <p id="start-premise"></p>
+        </div>
+        <button id="start-button" class="big-button" type="button"></button>
+        <p id="build-label"></p>
+        <button id="start-sound" class="sound-button" type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#speaker"/></svg>
+          <span class="sound-words"></span>
+        </button>
+      </div>
+      <div id="start-left">                               <!-- the badge and, under it, the Extreme banner: the left half on a wide screen -->
+      <div id="start-candy">
+        <div id="badge-box">
+          <svg id="candy-badge" viewBox="0 0 320 240" role="img">
+            <g id="badge-art">                            <!-- the starbursts, the words, the sweets and the sparkles. With a picture of the prize, style.css shrinks all of this toward the top to make room -->
+              <polygon class="burst-back" points="173.1,3.7 192.7,26.6 222.2,20.9 230.0,50.0 259.1,57.8 253.4,87.3 276.3,106.9 258.4,131.1 270.4,158.6 243.8,172.7 242.7,202.7 212.7,203.8 198.6,230.4 171.1,218.4 146.9,236.3 127.3,213.4 97.8,219.1 90.0,190.0 60.9,182.2 66.6,152.7 43.7,133.1 61.6,108.9 49.6,81.4 76.2,67.3 77.3,37.3 107.3,36.2 121.4,9.6 148.9,21.6"/>
+              <polygon class="burst-front" points="160.0,12.0 176.0,29.4 196.9,18.5 206.0,40.3 229.4,37.3 230.5,60.9 253.5,66.0 246.5,88.5 266.4,101.2 252.0,120.0 266.4,138.8 246.5,151.5 253.5,174.0 230.5,179.1 229.4,202.7 206.0,199.7 196.9,221.5 176.0,210.6 160.0,228.0 144.0,210.6 123.1,221.5 114.0,199.7 90.6,202.7 89.5,179.1 66.5,174.0 73.5,151.5 53.6,138.8 68.0,120.0 53.6,101.2 73.5,88.5 66.5,66.0 89.5,60.9 90.6,37.3 114.0,40.3 123.1,18.5 144.0,29.4"/>
+              <g id="badge-words"></g>                    <!-- ui.js writes the badge's words here, sized to fit -->
+              <g class="sweet-1"><use href="#sweet-wrap" x="22" y="18" width="80" height="80"/></g>
+              <g class="sweet-2"><use href="#sweet-lolly" x="236" y="2" width="74" height="74"/></g>
+              <g class="sweet-3"><use href="#sweet-drop" x="6" y="160" width="68" height="68"/></g>
+              <g class="sweet-4"><use href="#sweet-mint" x="246" y="162" width="64" height="64"/></g>
+              <g class="sweet-5"><use href="#sweet-bean" x="268" y="92" width="48" height="48"/></g>
+              <g class="spark"><use href="#sparkle" x="112" y="0" width="30" height="30"/></g>
+              <g class="spark spark-2"><use href="#sparkle" x="214" y="196" width="34" height="34"/></g>
+              <g class="spark spark-3"><use href="#sparkle" x="0" y="112" width="26" height="26"/></g>
+              <g class="spark spark-4"><use href="#sparkle" x="284" y="56" width="24" height="24"/></g>
+              <g class="spark spark-5"><use href="#sparkle" x="96" y="204" width="28" height="28"/></g>
+            </g>
+            <!-- The pictures of the prize, if there are any: each in a white frame, like a sticker, at one of the badge's lower corners. ui.js gives each frame its picture's shape and puts it in place. -->
+            <g id="badge-photo-1" class="badge-photo hidden"><g class="photo-tilt"><rect class="photo-card"/><image/></g></g>
+            <g id="badge-photo-2" class="badge-photo hidden"><g class="photo-tilt"><rect class="photo-card"/><image/></g></g>
+          </svg>
+        </div>
+        <p id="candy-rule"></p>
+      </div>
+      <div id="start-extreme">
+        <button id="extreme-banner" class="boom" type="button" aria-pressed="false">
+          <svg id="boom-art" class="boom-art" aria-hidden="true"></svg>      <!-- the explosion. ui.js draws it here three times over, each a little different, and style.css shows them turn by turn, like the frames of a GIF -->
+          <span class="boom-words">
+            <span id="extreme-name" class="boom-name"></span>
+            <span class="boom-pitch"><span id="extreme-prize" class="boom-prize"></span><span id="extreme-need" class="boom-need"></span></span>
+          </span>
+          <span id="extreme-tag" class="boom-tag" aria-hidden="true"></span>    <!-- "TAP!" while the mode is off, "ON!" while it is on -->
+        </button>
+      </div>
+      </div>
+    </section>
+
+    <!-- HOW-TO SCREEN: shown once, after Start. Three pictures with a few words
+         each (steer, grab, dodge), three more that explain the candy rule, and
+         a button that begins the countdown. -->
+    <section id="screen-howto" class="screen hidden">
+      <h2 id="howto-title"></h2>
+
+      <div id="howto-tips">
+
+        <!-- 1. Steering. There are three drawings here, one for each way of
+             steering; style.css shows only the one this player is using
+             (ui.js marks the screen with "steer-tilt", "steer-touch" or
+             "steer-keyboard"). The phone in the first two is drawn twice,
+             upright and on its side, and style.css shows the one that
+             matches how the phone is being held. -->
+        <div class="howto-tip">
+          <svg class="howto-icon icon-tilt" viewBox="0 0 64 64" aria-hidden="true">
+            <rect class="howto-line phone-upright" x="21" y="12" width="22" height="40" rx="4" transform="rotate(-15 32 32)"/>
+            <rect class="howto-line phone-sideways" x="12" y="21" width="40" height="22" rx="4" transform="rotate(-13 32 32)"/>
+            <path class="howto-line howto-thin" d="M11 20 Q3 32 11 44 M6 40 L11 45 L16 40"/>     <!-- it rocks one way… -->
+            <path class="howto-line howto-thin" d="M53 44 Q61 32 53 20 M48 24 L53 19 L58 24"/>   <!-- …and the other -->
+          </svg>
+          <svg class="howto-icon icon-touch" viewBox="0 0 64 64" aria-hidden="true">
+            <rect class="howto-line phone-upright" x="16" y="8" width="32" height="48" rx="5"/>
+            <rect class="howto-line phone-sideways" x="6" y="16" width="52" height="32" rx="5"/>
+            <line class="howto-line howto-thin howto-dashed" x1="32" y1="14" x2="32" y2="50"/>   <!-- the two halves of the screen -->
+            <path class="howto-fill" d="M27 25 L19 32 L27 39 Z"/>                                 <!-- press here to go left… -->
+            <path class="howto-fill" d="M37 25 L45 32 L37 39 Z"/>                                 <!-- …and here to go right -->
+          </svg>
+          <svg class="howto-icon icon-keyboard" viewBox="0 0 64 64" aria-hidden="true">
+            <rect class="howto-line" x="5" y="19" width="25" height="25" rx="5"/>                 <!-- two keys -->
+            <rect class="howto-line" x="34" y="19" width="25" height="25" rx="5"/>
+            <path class="howto-fill" d="M21 25 L13 31.5 L21 38 Z"/>
+            <path class="howto-fill" d="M43 25 L51 31.5 L43 38 Z"/>
+          </svg>
+          <p id="howto-steer-text"></p>
+        </div>
+
+        <!-- 2. Gold and salt. -->
+        <div class="howto-tip">
+          <svg class="howto-icon" viewBox="0 0 64 64" aria-hidden="true">
+            <path class="howto-gold" d="M19 13 L32 32 L19 51 L6 32 Z"/>                           <!-- a piece of gold -->
+            <path class="howto-shine" d="M19 13 L19 51 M6 32 L32 32"/>
+            <rect class="howto-salt" x="37" y="23" width="22" height="18" rx="2.5"/>              <!-- a slab of salt -->
+          </svg>
+          <p id="howto-collect-text"></p>
+        </div>
+
+        <!-- 3. Obstacles. -->
+        <div class="howto-tip">
+          <svg class="howto-icon" viewBox="0 0 64 64" aria-hidden="true">
+            <rect class="howto-hazard" x="33" y="20" width="26" height="19" rx="2"/>              <!-- an obstacle… -->
+            <path class="howto-shine" d="M33 29.5 L59 29.5 M46 20 L46 39"/>
+            <path class="howto-line" d="M27 58 C27 42 10 40 13 20 M6 27 L13 18 L21 26"/>          <!-- …and the way around it -->
+          </svg>
+          <p id="howto-dodge-text"></p>
+        </div>
+
+      </div>
+
+      <!-- THE CANDY RULE, in three pictures of the scale and the jar:
+             1. scale level  → a candy drops into the jar;
+             2. scale tipped → the jar is frozen (and a crash spills some);
+             3. a full jar at the finish line wins.
+           (The words beside them are in content.js, in the "candy" block.) -->
+      <div id="howto-candy">
+        <div class="candy-tip tip-level">
+          <svg viewBox="0 0 104 52" aria-hidden="true">
+            <g class="mini-scale">                                                             <!-- a level scale… -->
+              <path d="M30 16 L30 42 M19 44 L41 44 M8 16 L52 16 M8 16 L2 31 M8 16 L14 31 M52 16 L46 31 M52 16 L58 31 M1 31 Q8 37 15 31 M45 31 Q52 37 59 31"/>
+              <circle cx="30" cy="16" r="2.6"/>
+            </g>
+            <path class="scale-gold" d="M8 21 L12 26 L8 31 L4 26 Z"/>
+            <rect class="scale-salt" x="47" y="24" width="10" height="7" rx="1"/>
+            <path class="mini-arrow" d="M64 28 L74 28 M70 23.5 L75 28 L70 32.5"/>                   <!-- …so… -->
+            <svg x="78" y="14" width="24" height="31.2" viewBox="0 0 40 52"><rect class="mini-fill" x="2" y="32" width="36" height="18" clip-path="url(#jar-inside)"/><use href="#jar-glass"/></svg>
+            <circle class="mini-candy" cx="90" cy="9" r="4.2"/>                                      <!-- …a candy drops into the jar -->
+          </svg>
+          <p id="howto-level-text"></p>
+        </div>
+        <div class="candy-tip tip-tipped">
+          <svg viewBox="0 0 104 52" aria-hidden="true">
+            <g class="mini-scale" transform="rotate(-14 30 16)">                                  <!-- a tipped scale: too much gold… -->
+              <path d="M8 16 L52 16"/>
+            </g>
+            <g class="mini-scale">
+              <path d="M30 16 L30 42 M19 44 L41 44 M8.6 21.3 L2.6 36.3 M8.6 21.3 L14.6 36.3 M51.4 10.7 L45.4 25.7 M51.4 10.7 L57.4 25.7 M1.6 36.3 Q8.6 42.3 15.6 36.3 M44.4 25.7 Q51.4 31.7 58.4 25.7"/>
+              <circle cx="30" cy="16" r="2.6"/>
+            </g>
+            <path class="scale-gold" d="M8.6 26.3 L12.6 31.3 L8.6 36.3 L4.6 31.3 Z M4.8 23.4 L7.8 27.2 L4.8 31 L1.8 27.2 Z M12.4 23.4 L15.4 27.2 L12.4 31 L9.4 27.2 Z"/>
+            <rect class="scale-salt" x="46.4" y="18.7" width="10" height="7" rx="1"/>
+            <path class="mini-arrow" d="M64 28 L74 28 M70 23.5 L75 28 L70 32.5"/>                   <!-- …so… -->
+            <svg x="78" y="14" width="24" height="31.2" viewBox="0 0 40 52">                         <!-- …the jar is frozen -->
+              <rect class="mini-fill" x="2" y="32" width="36" height="18" clip-path="url(#jar-inside)"/><use href="#jar-glass"/>
+              <path class="mini-frost" d="M20 21 L20 43 M10.5 26.5 L29.5 37.5 M29.5 26.5 L10.5 37.5"/>
+            </svg>
+          </svg>
+          <p id="howto-tipped-text"></p>
+        </div>
+        <div class="candy-tip tip-win">
+          <svg viewBox="0 0 104 52" aria-hidden="true">
+            <svg x="8" y="3" width="36" height="46.8" viewBox="0 0 40 52"><rect class="mini-fill" x="2" y="14" width="36" height="36" clip-path="url(#jar-inside)"/><use href="#jar-glass"/></svg>   <!-- a full jar… -->
+            <path class="mini-arrow" d="M50 28 L60 28 M56 23.5 L61 28 L56 32.5"/>                   <!-- …wins… -->
+            <g class="mini-prize sweet-1"><use href="#sweet-wrap" x="64" y="7" width="38" height="38"/></g>   <!-- …real candy -->
+            <g class="mini-spark spark"><use href="#sparkle" x="56" y="1" width="13" height="13"/></g>
+            <g class="mini-spark later spark"><use href="#sparkle" x="91" y="36" width="12" height="12"/></g>
+          </svg>
+          <p id="howto-win-text"></p>
+        </div>
+      </div>
+
+      <button id="go-button" class="big-button" type="button"></button>
+    </section>
+
+    <!-- END SCREEN. Three parts:
+           "end-head"  whether the player won candy (or how close they came), and the score;
+           "end-foot"  Play Again, a Sound button (the winning and losing clips
+                       play here), and the Extreme switch: the next ride can
+                       be ridden in extreme mode, or back in the ordinary one;
+           "end-more"  how the score was earned, how the scale ended each zone,
+                       the six facts, and the line from Leo Africanus. This
+                       part scrolls if it is taller than the room it has (it
+                       has the class "scrollable"). The head and the foot
+                       never scroll away: Play Again is always in view.
+         On an upright phone style.css stacks them: head, the scrolling part,
+         foot. On a wide screen (a phone held sideways, a laptop) the head and
+         foot sit together on the left and the scrolling part on the right. -->
+    <section id="screen-end" class="screen hidden">
+      <div id="end-side">
+        <div id="end-head">
+          <!-- WON: the jar was full at the finish line. Unmissable and never
+               still, with the words to show at the booth, the jar count, and
+               a clock that ticks, so that an old screenshot is obvious. -->
+          <div id="end-win" class="hidden">
+            <div id="win-sweets" aria-hidden="true">
+              <svg class="sweet-1" viewBox="0 0 48 48"><use href="#sweet-wrap"/></svg>
+              <svg class="sweet-2" viewBox="0 0 48 48"><use href="#sweet-lolly"/></svg>
+              <div id="win-photo" class="hidden"></div>      <!-- the pictures of the prize, if there are any: ui.js puts them here, side by side -->
+              <svg class="sweet-3" viewBox="0 0 48 48"><use href="#sweet-drop"/></svg>
+              <svg class="sweet-4" viewBox="0 0 48 48"><use href="#sweet-mint"/></svg>
+            </div>
+            <h2 id="win-title"></h2>
+            <p id="win-show"></p>
+            <p id="win-proof"><span id="win-jar"></span><span id="win-clock"></span></p>
+          </div>
+          <!-- NOT YET: how full the jar got, and one tip that fits what went wrong. -->
+          <div id="end-lose" class="hidden">
+            <h2 id="end-title"></h2>
+            <div id="lose-jar">
+              <div id="lose-jar-text"><span id="lose-title"></span><span id="lose-count"></span></div>
+              <div id="lose-jar-bar"><div id="lose-jar-fill"></div></div>
+            </div>
+            <p id="lose-tip"></p>
+          </div>
+          <div id="end-score">
+            <div id="end-score-label"></div>
+            <div id="end-score-value"></div>
+          </div>
+        </div>
+        <div id="end-foot">
+          <button id="again-button" class="big-button" type="button"></button>
+          <div id="end-switches">
+            <button id="end-sound" class="sound-button" type="button" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#speaker"/></svg>
+              <span class="sound-words"></span>
+            </button>
+            <button id="end-extreme" class="extreme-switch" type="button" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#boom"/></svg>
+              <span id="end-extreme-words"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="end-more" class="scrollable" tabindex="0">
+        <div id="end-breakdown"></div>     <!-- ui.js fills this with one row per part of the score -->
+        <div id="end-counts"></div>        <!-- …and this with how much was collected and how many obstacles were hit -->
+
+        <h3 id="end-balance-title"></h3>
+        <div id="end-balance"></div>       <!-- one row per zone: how its scale ended -->
+
+        <h3 id="end-facts-title"></h3>
+        <div id="end-facts"></div>         <!-- the six facts, zone by zone, each with its source -->
+
+        <!-- The line from Leo Africanus, with its source underneath. It is a
+             paraphrase, so it is plain text: no quotation marks. -->
+        <div id="end-source">
+          <p id="end-source-text"></p>
+          <p id="end-source-name" class="source"></p>
+        </div>
+
+        <!-- "There is more below": a fade and a small arrow along the bottom edge. -->
+        <div id="end-more-cue" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <!-- PAUSED: appears if the player switches apps or tabs mid-ride, or turns
+         their phone onto its side (or back upright) during the ride. -->
+    <section id="screen-paused" class="screen hidden">
+      <h2 id="paused-title"></h2>
+      <button id="resume-button" class="big-button" type="button"></button>
+      <button id="paused-sound" class="sound-button" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#speaker"/></svg>
+        <span class="sound-words"></span>
+      </button>
+    </section>
+
+    <!-- LOADING: visible from the first instant, removed once the game is ready. -->
+    <div id="loading">
+      <div class="spinner"></div>
+      <p id="loading-text">Loading…</p>
+    </div>
+
+    <!-- Debug readout: only appears when the page address ends in ?debug=1.
+         It is one short line; tap it for the full readout, tap again to shrink it.
+         Open, it also shows the candy tally kept on this device (rides, wins,
+         and the jar count the top fifth of rides reached), with a button at
+         the top that clears it; if it is taller than the screen, it scrolls.
+         While the start, how-to, Paused or end screen is up and the readout
+         is shut, it is only a small tab at the left edge, so that it cannot
+         cover the screen's words: tap the tab to open it. -->
+    <pre id="debug" class="hidden scrollable"><button id="debug-clear" type="button">Clear the candy tally</button><span id="debug-text"></span></pre>
+
+    <!-- Debug error box: with ?debug=1, any error that happens while playing is
+         listed here (message, file, line) with a Copy button. -->
+    <div id="debug-errors" class="hidden scrollable selectable"></div>
+
+  </div>
+
+  <!-- SAFETY NET
+       A small plain script that runs before the game and does not depend on it.
+         • If the game cannot LOAD (very old phone, no connection, blocked CDN,
+           a file that was not uploaded), the player sees a clear message
+           instead of a blank screen. A missing game file is named.
+         • If a file on the site is an OLDER COPY than the one that goes with
+           this page (easily done when uploading a dozen files by hand), that
+           file is named, with what to do about it. The files say which
+           version they are in their first few lines; the list of versions
+           this page expects is in FILE_VERSIONS below.
+         • With ?debug=1 in the address, any error that happens AFTER loading is
+           shown on screen with its file and line, so it can be copied from a
+           phone, where there is no developer console to look in.
+           (To see that box working, use ?debug=1&testerror : a harmless test
+           error is made on purpose two seconds after the game has loaded.) -->
+  <script>
+    (function () {
+      var box = document.getElementById('loading');
+      var text = document.getElementById('loading-text');
+      var panel = document.getElementById('debug-errors');
+      var debug = /[?&]debug(=|&|$)/.test(window.location.search);
+      var failed = false;
+
+      // ---- Read the useful parts out of an error: what, which file, which line ----
+      function describe(event) {
+        var error = event.error || event.reason;
+        var info = { message: 'Unknown error', file: '', line: 0, column: 0, stack: '', count: 1 };
+        if (event.message) info.message = String(event.message);
+        else if (error && error.message) info.message = String(error.message);
+        else if (error) info.message = String(error);
+        else if (event.target && (event.target.src || event.target.href)) info.message = 'Could not load ' + (event.target.src || event.target.href);
+        if (event.filename) {
+          info.file = event.filename;
+          info.line = event.lineno || 0;
+          info.column = event.colno || 0;
+        }
+        if (error && error.stack) {
+          info.stack = String(error.stack).split('\n').slice(0, 8).join('\n');
+          var where = /(https?:\/\/[^\s)]+?):(\d+):(\d+)/.exec(info.stack);
+          if (!info.file && where) {
+            info.file = where[1];
+            info.line = Number(where[2]);
+            info.column = Number(where[3]);
+          }
+        }
+        // "main.js:361:15" is easier to read than the whole web address.
+        info.where = info.file ? info.file.split('/').pop().split('?')[0] + ':' + info.line + ':' + info.column : '';
+        return info;
+      }
+
+      // ---- Loading failed: replace the spinner with a message ----
+      function fail(message) {
+        if (window.__gameReady) return;      // the game is already running; leave it alone
+        failed = true;
+        box.classList.add('failed');
+        text.textContent = message;
+      }
+
+      // ---- Which game file is missing? ----
+      // When a file fails to download, the browser does not say which one. So
+      // look: read main.js, follow every  import … from './file.js'  line in it
+      // (and in the files it imports), and see which files are not there.
+      function findMissingFiles(done) {
+        var seen = {}, missing = [], waiting = 0, noAnswer = false;
+        function look(url) {
+          if (seen[url]) return;
+          seen[url] = true;
+          waiting++;
+          fetch(url, { cache: 'no-store' }).then(function (response) {
+            if (response.ok) return response.text();
+            missing.push(url.split('/').pop());
+            return '';
+          }).then(function (source) {
+            var imports = /^\s*(?:import|export)\b[^;]*?from\s+['"](\.\/[^'"]+)['"]/gm, found;
+            while ((found = imports.exec(source))) look(new URL(found[1], url).href);
+          }).catch(function () {
+            noAnswer = true;                 // no reply at all (offline?): not the same as a missing file
+          }).then(function () {
+            waiting--;
+            if (waiting === 0) done(missing, noAnswer);
+          });
+        }
+        look(new URL('./main.js', window.location.href).href);
+      }
+
+      // The 3D library (Three.js) is downloaded from another website, named in
+      // the import map at the top of this page. Some networks block that site.
+      function checkLibrary() {
+        var address;
+        try {
+          address = JSON.parse(document.querySelector('script[type="importmap"]').textContent).imports.three;
+        } catch (error) {
+          return;
+        }
+        fetch(address, { cache: 'no-store' }).then(function (response) {
+          if (!response.ok) throw new Error('not there');
+        }).catch(function () {
+          if (window.__gameReady) return;
+          text.textContent = 'The ride could not load: the 3D library could not be downloaded from ' +
+            new URL(address).hostname + '. This network may be blocking that site. ' +
+            'Try another connection (mobile data, for example), then refresh the page.';
+        });
+      }
+
+      // ---- Do the files belong together? ----
+      // The game's files say, in their first few lines, which version they
+      // are: "File version: 11". These are the versions that go with THIS
+      // index.html. If the site still has an older copy of one of them, the
+      // game may fail to start, or start and then look or behave wrongly. So
+      // the files are read, and an old one is named on screen.
+      // (Files that did not change in the latest update keep their number.)
+      // One file is not listed:
+      //   • content.js is the one file you edit yourself (your sources, your
+      //     wording), so it carries no version line and a copy you have edited
+      //     is never called old. main.js checks instead that it has every
+      //     part the game reads, and says what is missing if it does not.
+      var PAGE_VERSION = 11;
+      var FILE_VERSIONS = {
+        'main.js': 11, 'score.js': 11, 'style.css': 11, 'ui.js': 11, 'audio.js': 11, 'monkeys.js': 11,
+        'detour.js': 11, 'pineapple.js': 11, 'items.js': 11, 'zones.js': 11, 'track.js': 11,
+        'books.js': 9,
+        'sight.js': 6,
+        'input.js': 5
+      };
+      window.__pageVersion = PAGE_VERSION;   // main.js checks this page in the same way
+
+      // Read each file and compare its version with the one expected. Calls
+      // done(message): the words to show, or '' if every file is the right one.
+      function findOldFiles(done) {
+        var names = Object.keys(FILE_VERSIONS), old = [], pageIsOld = false, waiting = names.length;
+        names.forEach(function (name) {
+          fetch(new URL('./' + name, window.location.href).href).then(function (response) {
+            return response.ok ? response.text() : null;   // (a file that is not there at all is dealt with above)
+          }).then(function (source) {
+            if (source === null) return;
+            // Not the file at all, but a web page sent in its place (some
+            // networks answer everything with their own sign-in page)? Then
+            // nothing can be said about this file.
+            if (/^\s*</.test(source)) return;
+            var stamp = /File version: (\d+)/.exec(source.slice(0, 3000));
+            var version = stamp ? Number(stamp[1]) : 0;      // no stamp at all: from before the stamps began
+            if (version < FILE_VERSIONS[name]) old.push(name);
+            if (version > FILE_VERSIONS[name]) pageIsOld = true;   // a newer file than this page knows of: the page is the old one
+          }).catch(function () {
+            // no reply (offline?): nothing can be said about this file
+          }).then(function () {
+            waiting--;
+            if (waiting > 0) return;
+            old.sort();
+            if (pageIsOld) old.unshift('index.html');
+            if (old.length === 0) { done(''); return; }
+            done("The ride's files do not match: " + old.join(', ') + (old.length > 1 ? ' are' : ' is') +
+              ' from an older stage. Upload the newest ' + (old.length > 1 ? 'copies' : 'copy') +
+              ' to the same folder as index.html (file names must match exactly), then refresh the page.' +
+              ' If you have only just uploaded, wait a few minutes and refresh again.');
+          });
+        });
+      }
+
+      // The game started, but with a file that does not belong: cover it with the message.
+      function block(message) {
+        failed = true;
+        box.classList.remove('hidden');
+        box.classList.add('failed');
+        text.textContent = message;
+      }
+
+      // ---- Debug error box (only with ?debug=1) ----
+      var errors = [];           // each different error once, with a count of how often it happened
+      var title = null, list = null, copyButton = null;     // parts of the box, made when first needed
+      var refreshPending = false;
+
+      // The text for one error. On screen, an error that keeps happening just
+      // says "repeating", so the text holds still while it is being selected.
+      // The copied text has the exact count.
+      function asText(info, exact) {
+        var repeats = info.count > 1 ? (exact ? '   (x' + info.count + ')' : '   (repeating)') : '';
+        return info.message + repeats +
+               (info.where ? '\nat ' + info.where : '') +
+               (info.stack ? '\n' + info.stack : '');
+      }
+      function allText(exact) {
+        return errors.map(function (info) { return asText(info, exact); }).join('\n\n');
+      }
+
+      function copyErrors() {
+        // The page address and the browser's name are added: they help find the cause.
+        var all = allText(true) + '\n\n' + window.location.href + '\n' + navigator.userAgent;
+        function selectInstead() {
+          // Copying was not allowed: highlight the text so it can be copied by hand.
+          var range = document.createRange();
+          range.selectNodeContents(list);
+          var selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          copyButton.textContent = 'Selected: copy it';
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(all).then(function () { copyButton.textContent = 'Copied'; }, selectInstead);
+        } else {
+          selectInstead();
+        }
+      }
+
+      function buildPanel() {
+        var header = document.createElement('div');
+        header.className = 'debug-errors-header';
+        title = document.createElement('strong');
+        list = document.createElement('pre');
+        copyButton = document.createElement('button');
+        copyButton.type = 'button';
+        copyButton.addEventListener('click', copyErrors);
+        var hideButton = document.createElement('button');
+        hideButton.type = 'button';
+        hideButton.textContent = 'Hide';
+        hideButton.addEventListener('click', function () { panel.classList.add('hidden'); });
+        header.appendChild(title);
+        header.appendChild(copyButton);
+        header.appendChild(hideButton);
+        panel.appendChild(header);
+        panel.appendChild(list);
+      }
+
+      function refresh() {
+        refreshPending = false;
+        if (!list) buildPanel();
+        title.textContent = errors.length === 1 ? '1 error' : errors.length + ' errors';
+        list.textContent = allText(false);
+        copyButton.textContent = 'Copy';
+        panel.classList.remove('hidden');
+      }
+
+      function show(info) {
+        // An error inside the game loop happens again 60 times a second. List
+        // it once and count the repeats; only touch the box when its text changes.
+        var changed = false;
+        for (var i = 0; i < errors.length; i++) {
+          if (errors[i].message === info.message && errors[i].where === info.where) {
+            errors[i].count++;
+            changed = errors[i].count === 2;
+            info = null;
+            break;
+          }
+        }
+        if (info) {
+          if (errors.length >= 8) return;    // enough to read; ignore any more
+          errors.push(info);
+          changed = true;
+        }
+        if (changed && !refreshPending) {
+          refreshPending = true;
+          setTimeout(refresh, 100);
+        }
+      }
+
+      // ---- Too old to run at all? ----
+      // Import maps arrived in iOS 16.4 and Chrome 89. Older browsers cannot load the game.
+      var canUseImportMaps = window.HTMLScriptElement && HTMLScriptElement.supports &&
+                             HTMLScriptElement.supports('importmap');
+      if (!canUseImportMaps) {
+        fail('This browser is too old to run the ride. Update your phone, or watch along with a friend.');
+        return;
+      }
+
+      // ---- Listen for anything going wrong ----
+      function onError(event) {
+        var info = describe(event);
+        if (!window.__gameReady) {
+          if (failed) return;                // keep the first message: later failures are usually knock-on effects
+          if (event.message) {
+            // The game's own code failed while starting: a typing mistake in
+            // content.js, for example. Say what, and in which file and line.
+            fail('The ride could not start because of an error in its files: ' + info.message +
+                 (info.where ? ' (at ' + info.where + ')' : ''));
+            // Very often the cause is an older copy of one file left on the
+            // site. If so, say which one instead.
+            if (window.fetch) {
+              findOldFiles(function (message) {
+                // (With ?debug=1 the error itself is kept, in brackets, after the plain words.)
+                if (message && !window.__gameReady) text.textContent = message + (debug ? ' (The error was: ' + info.message + ')' : '');
+              });
+            }
+          } else {
+            fail('The ride could not load. Check your connection, then refresh the page. (' + info.message + ')');
+          }
+          if (!event.message && window.fetch) {
+            // A download failed. If it was one of the game's own files, name it.
+            // If they are all there, see whether the 3D library can be reached.
+            findMissingFiles(function (missing, noAnswer) {
+              if (window.__gameReady) return;
+              if (missing.length > 0) {
+                text.textContent = 'The ride could not load. Missing file' + (missing.length > 1 ? 's' : '') + ': ' +
+                  missing.join(', ') + '. Upload ' + (missing.length > 1 ? 'them' : 'it') +
+                  ' to the same folder as index.html (file names must match exactly), then refresh the page.';
+              } else if (!noAnswer) {
+                checkLibrary();
+              }
+            });
+          }
+        } else if (debug) {
+          show(info);
+        }
+      }
+      window.addEventListener('error', onError, true);
+      window.addEventListener('unhandledrejection', onError);
+
+      if (debug) {
+        // Three.js reports graphics problems with console.error instead of
+        // throwing them. In debug mode, list those too.
+        var originalConsoleError = console.error;
+        console.error = function () {
+          var parts = [];
+          for (var i = 0; i < arguments.length; i++) parts.push(String(arguments[i]));
+          if (window.__gameReady) show({ message: parts.join(' '), where: '', stack: '', count: 1 });
+          originalConsoleError.apply(console, arguments);
+        };
+      }
+
+      // ---- Trying the error box out ----
+      // With ?debug=1&testerror in the address, make one harmless error on
+      // purpose, two seconds after the game has loaded.
+      if (debug && /[?&]testerror(=|&|$)/.test(window.location.search)) {
+        var waitingToTest = setInterval(function () {
+          if (!window.__gameReady) return;
+          clearInterval(waitingToTest);
+          setTimeout(function () { throw new Error('This is only a test. The error box works.'); }, 2000);
+        }, 250);
+      }
+
+      // ---- Once the game is up: are all its files the right ones? ----
+      // An old style.css, for one, stops nothing: the game starts and simply
+      // looks wrong. So when the game reports that it is ready, the files are
+      // checked once (they have just been downloaded, so this costs nothing).
+      if (window.fetch) {
+        var waitingForGame = setInterval(function () {
+          if (failed) { clearInterval(waitingForGame); return; }
+          if (!window.__gameReady) return;
+          clearInterval(waitingForGame);
+          findOldFiles(function (message) { if (message) block(message); });
+        }, 250);
+      }
+
+      // Reassure players on slow connections.
+      setTimeout(function () {
+        if (!window.__gameReady && !failed) text.textContent = 'Still loading… slow connections can take a few seconds.';
+      }, 6000);
+    })();
+  </script>
+
+  <!-- The game itself. main.js loads all the other .js files. -->
+  <script type="module" src="./main.js"></script>
+
+</body>
+</html>
